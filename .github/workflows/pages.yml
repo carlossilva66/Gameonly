@@ -1,0 +1,65 @@
+name: Deploy GamersOnly to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "GamersOnly1.zip"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract website from ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p extracted public
+          unzip -q GamersOnly1.zip -d extracted
+
+          index_file="$(find extracted -type f -iname 'index.html' -print -quit)"
+          if [ -z "$index_file" ]; then
+            echo "::error::Não encontrei index.html dentro de GamersOnly1.zip."
+            echo "Arquivos encontrados no ZIP:"
+            find extracted -maxdepth 4 -type f | head -200
+            exit 1
+          fi
+
+          site_dir="$(dirname "$index_file")"
+          cp -a "$site_dir"/. public/
+          touch public/.nojekyll
+
+          echo "Site preparado a partir de: $site_dir"
+          echo "Arquivos publicados:"
+          find public -maxdepth 3 -type f | head -200
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload website artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
